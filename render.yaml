@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: seatledger
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm run db:migrate && npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOLD_TTL_SECONDS
+        value: "120"
+      - key: SWEEP_INTERVAL_MS
+        value: "15000"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: seatledger-db
+          property: connectionString
+
+databases:
+  - name: seatledger-db
+    plan: free
