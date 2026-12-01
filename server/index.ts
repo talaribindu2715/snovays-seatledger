@@ -9,7 +9,7 @@ async function main() {
 
   const app = createApp(pool, config);
 
-  const sweeperTimer = setInterval(() => {
+  const sweeperTimer: NodeJS.Timeout = setInterval(() => {
     sweepExpiredHolds(pool).catch((err) => {
       console.error('Background hold sweeper error:', err);
     });
