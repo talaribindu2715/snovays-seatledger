@@ -25,8 +25,6 @@ export function MyBookingsView() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  // Persist a client-generated UUID Idempotency-Key per hold so double-clicks
-  // or retries send the exact same key (G3).
   const idempotencyKeysRef = useRef<Map<string, string>>(new Map());
   const expiredRefreshRef = useRef<Set<string>>(new Set());
 
@@ -88,7 +86,7 @@ export function MyBookingsView() {
     try {
       const res = await confirmHold(holdId, key);
       setNotice(
-        `Confirmed booking ${res.booking.id.slice(0, 8)} (${res.booking.seats} seat(s)) with Idempotency-Key ${key.slice(0, 8)}...`
+        `Confirmed booking ${res.booking.id.slice(0, 8)} (${res.booking.seats} seat(s)) • Idempotency-Key ${key.slice(0, 8)}...`
       );
       await refresh();
     } catch (err) {
@@ -106,7 +104,7 @@ export function MyBookingsView() {
 
     try {
       await cancelHold(holdId);
-      setNotice('Hold cancelled and seats returned to inventory.');
+      setNotice('Hold cancelled and seats returned to live inventory.');
       await refresh();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to cancel hold');
@@ -123,7 +121,7 @@ export function MyBookingsView() {
 
     try {
       await cancelBooking(bookingId);
-      setNotice('Booking cancelled and seats returned to inventory.');
+      setNotice('Booking cancelled and seats returned to live inventory.');
       await refresh();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to cancel booking');
@@ -139,50 +137,92 @@ export function MyBookingsView() {
 
   const activeHolds = holds.filter((h) => h.status === 'ACTIVE');
   const pastHolds = holds.filter((h) => h.status !== 'ACTIVE');
+  const confirmedCount = bookings.filter((b) => b.status === 'CONFIRMED').length;
 
   return (
     <div>
-      <div className="row-between" style={{ marginBottom: 16 }}>
-        <h2 style={{ margin: 0 }}>My Bookings & Holds</h2>
-        <button type="button" className="btn btn-ghost" onClick={refresh}>
-          Refresh
-        </button>
-      </div>
+      <section className="hero-banner">
+        <div className="row-between">
+          <div>
+            <h2>My Bookings &amp; Seat Holds</h2>
+            <p className="hero-subtitle">
+              Confirm active holds before the countdown reaches zero. Retries share the same Idempotency-Key.
+            </p>
+          </div>
+          <button type="button" className="btn btn-on-brand" onClick={refresh}>
+            Refresh Status
+          </button>
+        </div>
 
-      {error && <div className="alert alert-error">{error}</div>}
-      {notice && <div className="alert alert-success">{notice}</div>}
+        <div className="stats-strip">
+          <div className="stat-tile">
+            <span className="stat-tile-val">{activeHolds.length}</span>
+            <span className="stat-tile-lbl">Active Holds</span>
+          </div>
+          <div className="stat-tile">
+            <span className="stat-tile-val">{confirmedCount}</span>
+            <span className="stat-tile-lbl">Confirmed Bookings</span>
+          </div>
+          <div className="stat-tile">
+            <span className="stat-tile-val">{pastHolds.length}</span>
+            <span className="stat-tile-lbl">Past Holds</span>
+          </div>
+        </div>
+      </section>
+
+      {error && (
+        <div className="alert alert-error">
+          <span>{error}</span>
+          <button type="button" className="btn btn-ghost" onClick={() => setError(null)}>
+            Dismiss
+          </button>
+        </div>
+      )}
+      {notice && (
+        <div className="alert alert-success">
+          <span>{notice}</span>
+          <button type="button" className="btn btn-ghost" onClick={() => setNotice(null)}>
+            Dismiss
+          </button>
+        </div>
+      )}
 
       <div className="card">
-        <h3>Active Holds ({activeHolds.length})</h3>
+        <div className="row-between">
+          <h3 style={{ marginBottom: 0 }}>Active Holds ({activeHolds.length})</h3>
+          <span className="pill pill-active">Active Hold</span>
+        </div>
+
         {activeHolds.length === 0 ? (
-          <p className="muted">No active holds. Place a hold from "Browse Events".</p>
+          <p className="muted" style={{ marginTop: 12, marginBottom: 0 }}>
+            No active holds right now. Place a hold from &quot;Browse Events&quot;.
+          </p>
         ) : (
           activeHolds.map((hold) => {
             const countdown = formatCountdown(hold.expires_at, nowMs);
             const idemKey = getOrCreateIdempotencyKey(hold.id);
             return (
-              <div
-                key={hold.id}
-                style={{
-                  borderTop: '1px solid var(--border)',
-                  paddingTop: 12,
-                  marginTop: 12,
-                }}
-              >
+              <div key={hold.id} className="item-block">
                 <div className="row-between">
                   <div>
-                    <strong>{hold.event_name}</strong> — {hold.seats} seat(s)
-                    <div className="muted">
-                      {hold.event_venue ? `${hold.event_venue} • ` : ''}
-                      {new Date(hold.event_date).toLocaleString()}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <strong>{hold.event_name}</strong>
+                      <span className="pill pill-active">Active Hold</span>
+                      <span className="meta-pill">{hold.seats} seat(s)</span>
+                    </div>
+                    <div className="meta-pills">
+                      {hold.event_venue && <span className="meta-pill">Venue: {hold.event_venue}</span>}
+                      <span className="meta-pill">
+                        {new Date(hold.event_date).toLocaleString()}
+                      </span>
                     </div>
                   </div>
-                  <span className={`pill ${countdown.expired ? 'pill-expired' : 'pill-active'}`}>
+                  <span className={`pill ${countdown.expired ? 'pill-expired' : 'pill-fast'}`}>
                     {countdown.label}
                   </span>
                 </div>
 
-                <div className="mono" style={{ marginTop: 6 }}>
+                <div className="mono" style={{ marginTop: 8 }}>
                   Hold ID: {hold.id} • Idempotency-Key: {idemKey}
                 </div>
 
@@ -211,25 +251,31 @@ export function MyBookingsView() {
       </div>
 
       <div className="card">
-        <h3>Bookings ({bookings.length})</h3>
+        <div className="row-between">
+          <h3 style={{ marginBottom: 0 }}>Bookings ({bookings.length})</h3>
+          <span className="pill pill-confirmed">Confirmed</span>
+        </div>
+
         {bookings.length === 0 ? (
-          <p className="muted">No bookings yet.</p>
+          <p className="muted" style={{ marginTop: 12, marginBottom: 0 }}>
+            No bookings yet.
+          </p>
         ) : (
           bookings.map((booking) => (
-            <div
-              key={booking.id}
-              style={{
-                borderTop: '1px solid var(--border)',
-                paddingTop: 12,
-                marginTop: 12,
-              }}
-            >
+            <div key={booking.id} className="item-block">
               <div className="row-between">
                 <div>
-                  <strong>{booking.event_name}</strong> — {booking.seats} seat(s)
-                  <div className="muted">
-                    {booking.event_venue ? `${booking.event_venue} • ` : ''}
-                    Booked {new Date(booking.created_at).toLocaleString()}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <strong>{booking.event_name}</strong>
+                    <span className="meta-pill">{booking.seats} seat(s)</span>
+                  </div>
+                  <div className="meta-pills">
+                    {booking.event_venue && (
+                      <span className="meta-pill">Venue: {booking.event_venue}</span>
+                    )}
+                    <span className="meta-pill">
+                      Booked {new Date(booking.created_at).toLocaleString()}
+                    </span>
                   </div>
                 </div>
                 <span
@@ -237,10 +283,10 @@ export function MyBookingsView() {
                     booking.status === 'CONFIRMED' ? 'pill-confirmed' : 'pill-cancelled'
                   }`}
                 >
-                  {booking.status}
+                  {booking.status === 'CONFIRMED' ? 'Confirmed' : 'Cancelled'}
                 </span>
               </div>
-              <div className="mono" style={{ marginTop: 6 }}>
+              <div className="mono" style={{ marginTop: 8 }}>
                 Booking ID: {booking.id} • From Hold: {booking.hold_id}
               </div>
               {booking.status === 'CONFIRMED' && (
@@ -262,19 +308,12 @@ export function MyBookingsView() {
 
       {pastHolds.length > 0 && (
         <div className="card">
-          <h3>Hold History ({pastHolds.length})</h3>
+          <h3 style={{ marginBottom: 0 }}>Hold History ({pastHolds.length})</h3>
           {pastHolds.map((hold) => (
-            <div
-              key={hold.id}
-              className="row-between"
-              style={{
-                borderTop: '1px solid var(--border)',
-                paddingTop: 10,
-                marginTop: 10,
-              }}
-            >
+            <div key={hold.id} className="item-block row-between">
               <div>
-                <strong>{hold.event_name}</strong> ({hold.seats} seat(s))
+                <strong>{hold.event_name}</strong>{' '}
+                <span className="muted">({hold.seats} seat(s))</span>
                 <div className="mono">{hold.id}</div>
               </div>
               <span
