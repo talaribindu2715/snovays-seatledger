@@ -1,6 +1,20 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, cancelBooking, cancelHold, confirmHold, getMyBookings } from '../api';
+import { resolveClientLayoutMode } from '../addons';
+import { ApiError, cancelBooking, cancelHold, getMyBookings, transferPass } from '../api';
 import { BookingItem, HoldItem } from '../types';
+import { BusRouteModal } from './BusRouteTracker';
+import { CheckoutModal } from './CheckoutModal';
+import {
+  CalendarIcon,
+  ClockIcon,
+  MapPinIcon,
+  QrCodeIcon,
+  ShieldCheckIcon,
+  TicketIcon,
+  formatTicketCode,
+} from './Icons';
+import { PassLifecycleTracker } from './LiveStatusTracker';
+import { QrPassModal } from './QrPassModal';
 
 function formatCountdown(expiresAt: string, nowMs: number): { label: string; expired: boolean } {
   const diffMs = new Date(expiresAt).getTime() - nowMs;
@@ -11,7 +25,7 @@ function formatCountdown(expiresAt: string, nowMs: number): { label: string; exp
   const mins = Math.floor(totalSec / 60);
   const secs = totalSec % 60;
   return {
-    label: `${mins}:${secs.toString().padStart(2, '0')} left`,
+    label: `${mins}:${secs.toString().padStart(2, '0')} remaining`,
     expired: false,
   };
 }
@@ -23,6 +37,13 @@ export function MyBookingsView() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [checkoutTarget, setCheckoutTarget] = useState<{ hold: HoldItem; key: string } | null>(null);
+  const [qrPassBooking, setQrPassBooking] = useState<BookingItem | null>(null);
+  const [trackBusBooking, setTrackBusBooking] = useState<BookingItem | null>(null);
+  const [transferTarget, setTransferTarget] = useState<BookingItem | null>(null);
+  const [transferEmail, setTransferEmail] = useState('');
+  const [transferBusy, setTransferBusy] = useState(false);
+  const [transferError, setTransferError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const idempotencyKeysRef = useRef<Map<string, string>>(new Map());
@@ -77,24 +98,21 @@ export function MyBookingsView() {
     }
   }, [holds, nowMs, refresh]);
 
-  async function handleConfirm(holdId: string) {
-    const key = getOrCreateIdempotencyKey(holdId);
-    setBusyId(holdId);
+  function handleOpenCheckout(hold: HoldItem) {
+    const key = getOrCreateIdempotencyKey(hold.id);
     setError(null);
     setNotice(null);
+    setCheckoutTarget({ hold, key });
+  }
 
-    try {
-      const res = await confirmHold(holdId, key);
-      setNotice(
-        `Confirmed booking ${res.booking.id.slice(0, 8)} (${res.booking.seats} seat(s)) • Idempotency-Key ${key.slice(0, 8)}...`
-      );
-      await refresh();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to confirm hold');
-      await refresh();
-    } finally {
-      setBusyId(null);
-    }
+  async function handleCheckoutConfirmed(booking: BookingItem) {
+    const formattedCode = formatTicketCode(booking.ticket_code, booking.id);
+    const codeMsg = formattedCode ? ` • Ticket Code ${formattedCode}` : '';
+    setNotice(
+      `Confirmed booking ${booking.id.slice(0, 8)} (${booking.seats} seat(s))${codeMsg}. Open View QR E-Ticket below!`
+    );
+    setCheckoutTarget(null);
+    await refresh();
   }
 
   async function handleCancelHold(holdId: string) {
@@ -104,7 +122,7 @@ export function MyBookingsView() {
 
     try {
       await cancelHold(holdId);
-      setNotice('Hold cancelled and seats returned to live inventory.');
+      setNotice('Hold cancelled and seats returned to inventory.');
       await refresh();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to cancel hold');
@@ -121,7 +139,7 @@ export function MyBookingsView() {
 
     try {
       await cancelBooking(bookingId);
-      setNotice('Booking cancelled and seats returned to live inventory.');
+      setNotice('Booking cancelled and seats returned to inventory.');
       await refresh();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to cancel booking');
@@ -131,113 +149,180 @@ export function MyBookingsView() {
     }
   }
 
+  async function handleTransferSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!transferTarget) return;
+    setTransferBusy(true);
+    setTransferError(null);
+    try {
+      const res = await transferPass(transferTarget.id, transferEmail);
+      setTransferTarget(null);
+      setTransferEmail('');
+      setNotice(
+        `Pass transferred atomically to ${res.recipient.name} (${res.recipient.email}). Previous QR ticket code has been rotated and invalidated.`
+      );
+      await refresh();
+    } catch (err) {
+      setTransferError(err instanceof ApiError ? err.message : 'Failed to transfer pass');
+    } finally {
+      setTransferBusy(false);
+    }
+  }
+
   if (loading) {
-    return <div className="card">Loading your holds and bookings...</div>;
+    return <div className="sl-card">Loading your holds and bookings...</div>;
   }
 
   const activeHolds = holds.filter((h) => h.status === 'ACTIVE');
+  const confirmedBookings = bookings.filter((b) => b.status === 'CONFIRMED');
+  const cancelledBookings = bookings.filter((b) => b.status === 'CANCELLED');
   const pastHolds = holds.filter((h) => h.status !== 'ACTIVE');
-  const confirmedCount = bookings.filter((b) => b.status === 'CONFIRMED').length;
 
   return (
     <div>
-      <section className="hero-banner">
-        <div className="row-between">
+      <section className="sl-hero" style={{ padding: '24px 26px' }}>
+        <div className="sl-row-between">
           <div>
-            <h2>My Bookings &amp; Seat Holds</h2>
-            <p className="hero-subtitle">
-              Confirm active holds before the countdown reaches zero. Retries share the same Idempotency-Key.
+            <div className="sl-hero-eyebrow" style={{ marginBottom: 8 }}>
+              <TicketIcon size={14} />
+              <span>EVENTRA • Home / My Passes</span>
+            </div>
+            <h1 style={{ fontSize: '1.65rem', marginBottom: 4 }}>My Passes &amp; Seat Holds</h1>
+            <p className="sl-hero-sub" style={{ marginBottom: 0 }}>
+              Find Events. Book Moments. Confirm active holds before the TTL expires using your Idempotency-Key.
             </p>
           </div>
-          <button type="button" className="btn btn-on-brand" onClick={refresh}>
-            Refresh Status
+          <button type="button" className="sl-btn sl-btn-ghost" onClick={refresh}>
+            Refresh Passes
           </button>
         </div>
+      </section>
 
-        <div className="stats-strip">
-          <div className="stat-tile">
-            <span className="stat-tile-val">{activeHolds.length}</span>
-            <span className="stat-tile-lbl">Active Holds</span>
+      <section className="sl-stats-grid" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+        <div className="sl-stat-card sl-stat-amber">
+          <div className="sl-stat-top">
+            <span className="sl-stat-label">Active Holds</span>
+            <span className="sl-stat-icon">
+              <ClockIcon size={18} />
+            </span>
           </div>
-          <div className="stat-tile">
-            <span className="stat-tile-val">{confirmedCount}</span>
-            <span className="stat-tile-lbl">Confirmed Bookings</span>
+          <span className="sl-stat-value">{activeHolds.length}</span>
+          <span className="sl-stat-sub">Awaiting confirmation</span>
+        </div>
+
+        <div className="sl-stat-card sl-stat-mint">
+          <div className="sl-stat-top">
+            <span className="sl-stat-label">Confirmed Bookings</span>
+            <span className="sl-stat-icon">
+              <ShieldCheckIcon />
+            </span>
           </div>
-          <div className="stat-tile">
-            <span className="stat-tile-val">{pastHolds.length}</span>
-            <span className="stat-tile-lbl">Past Holds</span>
+          <span className="sl-stat-value">{confirmedBookings.length}</span>
+          <span className="sl-stat-sub">Guaranteed seats</span>
+        </div>
+
+        <div className="sl-stat-card sl-stat-coral">
+          <div className="sl-stat-top">
+            <span className="sl-stat-label">Cancelled Bookings</span>
+            <span className="sl-stat-icon">
+              <TicketIcon />
+            </span>
           </div>
+          <span className="sl-stat-value">{cancelledBookings.length}</span>
+          <span className="sl-stat-sub">Returned to inventory</span>
         </div>
       </section>
 
       {error && (
-        <div className="alert alert-error">
+        <div className="sl-alert sl-alert-error">
           <span>{error}</span>
-          <button type="button" className="btn btn-ghost" onClick={() => setError(null)}>
+          <button type="button" className="sl-btn sl-btn-ghost" onClick={() => setError(null)}>
             Dismiss
           </button>
         </div>
       )}
       {notice && (
-        <div className="alert alert-success">
+        <div className="sl-alert sl-alert-success">
           <span>{notice}</span>
-          <button type="button" className="btn btn-ghost" onClick={() => setNotice(null)}>
+          <button type="button" className="sl-btn sl-btn-ghost" onClick={() => setNotice(null)}>
             Dismiss
           </button>
         </div>
       )}
 
-      <div className="card">
-        <div className="row-between">
-          <h3 style={{ marginBottom: 0 }}>Active Holds ({activeHolds.length})</h3>
-          <span className="pill pill-active">Active Hold</span>
+      {/* Active Holds Section */}
+      <section className="sl-card">
+        <div className="sl-row-between">
+          <h3 style={{ margin: 0 }}>Active Holds ({activeHolds.length})</h3>
+          <span className="sl-pill sl-pill-amber">Temporary Hold</span>
         </div>
 
         {activeHolds.length === 0 ? (
-          <p className="muted" style={{ marginTop: 12, marginBottom: 0 }}>
-            No active holds right now. Place a hold from &quot;Browse Events&quot;.
+          <p className="sl-hint" style={{ marginTop: 12 }}>
+            No active holds. Visit Discover to place a seat hold.
           </p>
         ) : (
           activeHolds.map((hold) => {
             const countdown = formatCountdown(hold.expires_at, nowMs);
             const idemKey = getOrCreateIdempotencyKey(hold.id);
             return (
-              <div key={hold.id} className="item-block">
-                <div className="row-between">
+              <div key={hold.id} className="sl-booking-item">
+                <div className="sl-row-between">
                   <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <div className="sl-actions">
                       <strong>{hold.event_name}</strong>
-                      <span className="pill pill-active">Active Hold</span>
-                      <span className="meta-pill">{hold.seats} seat(s)</span>
+                      <span className="sl-pill sl-pill-purple">
+                        {hold.seat_display_labels && hold.seat_display_labels.length > 0
+                          ? hold.seat_display_labels.join(', ')
+                          : hold.seat_labels && hold.seat_labels.length > 0
+                            ? hold.seat_labels.join(', ')
+                            : `${hold.seats} seat(s)`}
+                      </span>
+                      <span className="sl-pill sl-pill-amber">ACTIVE HOLD</span>
                     </div>
-                    <div className="meta-pills">
-                      {hold.event_venue && <span className="meta-pill">Venue: {hold.event_venue}</span>}
-                      <span className="meta-pill">
+                    <div className="sl-event-meta" style={{ flexDirection: 'row', gap: 14, flexWrap: 'wrap' }}>
+                      <span className="sl-meta-line">
+                        <CalendarIcon />
                         {new Date(hold.event_date).toLocaleString()}
                       </span>
+                      <span className="sl-meta-line">
+                        <MapPinIcon />
+                        {[hold.event_venue || 'Venue TBA', hold.event_city].filter(Boolean).join(', ')}
+                      </span>
                     </div>
+                    {(hold.boarding_point || hold.dropping_point) && (
+                      <div className="sl-actions" style={{ marginTop: 8 }}>
+                        {hold.boarding_point && (
+                          <span className="sl-pill sl-pill-cat">Boarding: {hold.boarding_point}</span>
+                        )}
+                        {hold.dropping_point && (
+                          <span className="sl-pill sl-pill-cat">Dropping: {hold.dropping_point}</span>
+                        )}
+                      </div>
+                    )}
                   </div>
-                  <span className={`pill ${countdown.expired ? 'pill-expired' : 'pill-fast'}`}>
+                  <span className={`sl-pill ${countdown.expired ? 'sl-pill-muted' : 'sl-pill-coral'}`}>
+                    <ClockIcon size={13} />
                     {countdown.label}
                   </span>
                 </div>
 
-                <div className="mono" style={{ marginTop: 8 }}>
+                <div className="sl-mono" style={{ marginTop: 8 }}>
                   Hold ID: {hold.id} • Idempotency-Key: {idemKey}
                 </div>
 
-                <div className="actions-row">
+                <div className="sl-actions" style={{ marginTop: 12 }}>
                   <button
                     type="button"
-                    className="btn btn-primary"
+                    className="sl-btn sl-btn-primary"
                     disabled={busyId === hold.id || countdown.expired}
-                    onClick={() => handleConfirm(hold.id)}
+                    onClick={() => handleOpenCheckout(hold)}
                   >
-                    {busyId === hold.id ? 'Confirming...' : 'Confirm Booking'}
+                    Confirm &amp; Pay
                   </button>
                   <button
                     type="button"
-                    className="btn btn-ghost"
+                    className="sl-btn sl-btn-ghost"
                     disabled={busyId === hold.id}
                     onClick={() => handleCancelHold(hold.id)}
                   >
@@ -248,83 +333,311 @@ export function MyBookingsView() {
             );
           })
         )}
-      </div>
+      </section>
 
-      <div className="card">
-        <div className="row-between">
-          <h3 style={{ marginBottom: 0 }}>Bookings ({bookings.length})</h3>
-          <span className="pill pill-confirmed">Confirmed</span>
+      {/* Confirmed Bookings Section */}
+      <section className="sl-card">
+        <div className="sl-row-between">
+          <h3 style={{ margin: 0 }}>Confirmed Bookings ({confirmedBookings.length})</h3>
+          <span className="sl-pill sl-pill-mint">CONFIRMED</span>
         </div>
 
-        {bookings.length === 0 ? (
-          <p className="muted" style={{ marginTop: 12, marginBottom: 0 }}>
-            No bookings yet.
+        {confirmedBookings.length === 0 ? (
+          <p className="sl-hint" style={{ marginTop: 12 }}>
+            No confirmed bookings yet.
           </p>
         ) : (
-          bookings.map((booking) => (
-            <div key={booking.id} className="item-block">
-              <div className="row-between">
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <strong>{booking.event_name}</strong>
-                    <span className="meta-pill">{booking.seats} seat(s)</span>
+          confirmedBookings.map((booking) => {
+            const seatLabelText =
+              booking.seat_display_labels && booking.seat_display_labels.length > 0
+                ? booking.seat_display_labels.join(', ')
+                : booking.seat_labels && booking.seat_labels.length > 0
+                  ? booking.seat_labels.join(', ')
+                  : `${booking.seats} seat(s)`;
+            const paidBadge =
+              typeof booking.total_paid_inr === 'number'
+                ? booking.total_paid_inr === 0
+                  ? 'Free'
+                  : `₹${booking.total_paid_inr.toLocaleString('en-IN')}`
+                : null;
+
+            return (
+              <div key={booking.id} className="sl-booking-item">
+                <div className="sl-row-between">
+                  <div>
+                    <div className="sl-actions">
+                      <strong>{booking.event_name}</strong>
+                      <span className="sl-pill sl-pill-purple">{seatLabelText}</span>
+                      {paidBadge && <span className="sl-pill sl-pill-cat">{paidBadge}</span>}
+                      {(() => {
+                        const displayCode = formatTicketCode(booking.ticket_code, booking.id);
+                        return displayCode ? (
+                          <span className="sl-pill sl-pill-amber" style={{ fontFamily: 'monospace' }}>
+                            {displayCode}
+                          </span>
+                        ) : null;
+                      })()}
+                      {booking.transferred_from_email && (
+                        <span className="sl-pill sl-pill-purple">
+                          Gifted by {booking.transferred_from_email}
+                        </span>
+                      )}
+                      {booking.checked_in_at ? (
+                        <span className="sl-pill sl-pill-mint">CHECKED IN</span>
+                      ) : (
+                        <span className="sl-pill sl-pill-mint">CONFIRMED</span>
+                      )}
+                    </div>
+                    <div
+                      className="sl-event-meta"
+                      style={{ flexDirection: 'row', gap: 14, flexWrap: 'wrap' }}
+                    >
+                      <span className="sl-meta-line">
+                        <CalendarIcon />
+                        {new Date(booking.event_date).toLocaleString()}
+                      </span>
+                      <span className="sl-meta-line">
+                        <MapPinIcon />
+                        {[booking.event_venue || 'Venue TBA', booking.event_city]
+                          .filter(Boolean)
+                          .join(', ')}
+                      </span>
+                    </div>
+                    {(booking.boarding_point ||
+                      booking.dropping_point ||
+                      (booking.addons_json && booking.addons_json.length > 0)) && (
+                        <div className="sl-actions" style={{ marginTop: 8 }}>
+                          {booking.boarding_point && (
+                            <span className="sl-pill sl-pill-cat">
+                              Boarding: {booking.boarding_point}
+                            </span>
+                          )}
+                          {booking.dropping_point && (
+                            <span className="sl-pill sl-pill-cat">
+                              Dropping: {booking.dropping_point}
+                            </span>
+                          )}
+                          {(booking.addons_json ?? []).map((a) => (
+                            <span key={a.id} className="sl-pill sl-pill-mint">
+                              + {a.name}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                   </div>
-                  <div className="meta-pills">
-                    {booking.event_venue && (
-                      <span className="meta-pill">Venue: {booking.event_venue}</span>
+                  <div className="sl-actions">
+                    {resolveClientLayoutMode(
+                      booking.event_category,
+                      booking.event_name,
+                      booking.event_venue
+                    ) === 'bus' && (
+                      <button
+                        type="button"
+                        className="sl-btn sl-btn-mint"
+                        onClick={() => setTrackBusBooking(booking)}
+                      >
+                        Track Live Bus
+                      </button>
                     )}
-                    <span className="meta-pill">
-                      Booked {new Date(booking.created_at).toLocaleString()}
-                    </span>
+                    <button
+                      type="button"
+                      className="sl-btn sl-btn-primary"
+                      onClick={() => setQrPassBooking(booking)}
+                    >
+                      <QrCodeIcon size={16} />
+                      <span>View E-Ticket</span>
+                    </button>
+                    {!booking.checked_in_at && (
+                      <button
+                        type="button"
+                        className="sl-btn sl-btn-ghost"
+                        disabled={busyId === booking.id}
+                        onClick={() => {
+                          setTransferTarget(booking);
+                          setTransferEmail('');
+                          setTransferError(null);
+                        }}
+                      >
+                        Transfer Pass
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="sl-btn sl-btn-coral"
+                      disabled={busyId === booking.id}
+                      onClick={() => handleCancelBooking(booking.id)}
+                    >
+                      {busyId === booking.id ? 'Cancelling...' : 'Cancel Booking'}
+                    </button>
                   </div>
                 </div>
-                <span
-                  className={`pill ${
-                    booking.status === 'CONFIRMED' ? 'pill-confirmed' : 'pill-cancelled'
-                  }`}
-                >
-                  {booking.status === 'CONFIRMED' ? 'Confirmed' : 'Cancelled'}
-                </span>
-              </div>
-              <div className="mono" style={{ marginTop: 8 }}>
-                Booking ID: {booking.id} • From Hold: {booking.hold_id}
-              </div>
-              {booking.status === 'CONFIRMED' && (
-                <div className="actions-row">
-                  <button
-                    type="button"
-                    className="btn btn-danger"
-                    disabled={busyId === booking.id}
-                    onClick={() => handleCancelBooking(booking.id)}
-                  >
-                    {busyId === booking.id ? 'Cancelling...' : 'Cancel Booking'}
-                  </button>
+                <div className="sl-mono" style={{ marginTop: 8 }}>
+                  Booking ID: {booking.id} • Hold ID: {booking.hold_id}
+                  {booking.promo_code ? ` • Promo: ${booking.promo_code}` : ''} • Booked{' '}
+                  {new Date(booking.created_at).toLocaleString()}
                 </div>
-              )}
+                <PassLifecycleTracker booking={booking} compact />
+              </div>
+            );
+          })
+        )}
+      </section>
+
+      {/* Cancelled Bookings Section */}
+      <section className="sl-card">
+        <div className="sl-row-between">
+          <h3 style={{ margin: 0 }}>Cancelled Bookings ({cancelledBookings.length})</h3>
+          <span className="sl-pill sl-pill-muted">CANCELLED</span>
+        </div>
+
+        {cancelledBookings.length === 0 ? (
+          <p className="sl-hint" style={{ marginTop: 12 }}>
+            No cancelled bookings.
+          </p>
+        ) : (
+          cancelledBookings.map((booking) => (
+            <div key={booking.id} className="sl-booking-item">
+              <div className="sl-row-between">
+                <div>
+                  <div className="sl-actions">
+                    <strong>{booking.event_name}</strong>
+                    <span className="sl-pill sl-pill-muted">{booking.seats} seat(s)</span>
+                  </div>
+                  <div className="sl-mono" style={{ marginTop: 4 }}>
+                    Booking ID: {booking.id} • Hold ID: {booking.hold_id}
+                  </div>
+                </div>
+                <span className="sl-pill sl-pill-muted">CANCELLED</span>
+              </div>
             </div>
           ))
         )}
-      </div>
+      </section>
 
       {pastHolds.length > 0 && (
-        <div className="card">
-          <h3 style={{ marginBottom: 0 }}>Hold History ({pastHolds.length})</h3>
+        <section className="sl-card">
+          <h3 style={{ marginBottom: 4 }}>Hold History ({pastHolds.length})</h3>
           {pastHolds.map((hold) => (
-            <div key={hold.id} className="item-block row-between">
+            <div key={hold.id} className="sl-booking-item sl-row-between">
               <div>
-                <strong>{hold.event_name}</strong>{' '}
-                <span className="muted">({hold.seats} seat(s))</span>
-                <div className="mono">{hold.id}</div>
+                <strong>{hold.event_name}</strong> ({hold.seats} seat(s))
+                <div className="sl-mono">{hold.id}</div>
               </div>
               <span
-                className={`pill ${
-                  hold.status === 'CONFIRMED' ? 'pill-confirmed' : 'pill-expired'
-                }`}
+                className={`sl-pill ${hold.status === 'CONFIRMED' ? 'sl-pill-mint' : 'sl-pill-muted'
+                  }`}
               >
                 {hold.status}
               </span>
             </div>
           ))}
+        </section>
+      )}
+
+      {checkoutTarget && (
+        <CheckoutModal
+          hold={checkoutTarget.hold}
+          idempotencyKey={checkoutTarget.key}
+          onClose={() => setCheckoutTarget(null)}
+          onConfirmed={(booking) => void handleCheckoutConfirmed(booking)}
+        />
+      )}
+
+      {qrPassBooking && (
+        <QrPassModal booking={qrPassBooking} onClose={() => setQrPassBooking(null)} />
+      )}
+
+      {trackBusBooking && (
+        <BusRouteModal
+          eventName={trackBusBooking.event_name}
+          city={trackBusBooking.event_city}
+          venue={trackBusBooking.event_venue}
+          eventDate={trackBusBooking.event_date}
+          boardingPoint={trackBusBooking.boarding_point}
+          droppingPoint={trackBusBooking.dropping_point}
+          seatLabels={
+            trackBusBooking.seat_display_labels && trackBusBooking.seat_display_labels.length > 0
+              ? trackBusBooking.seat_display_labels
+              : trackBusBooking.seat_labels
+          }
+          ticketCode={trackBusBooking.ticket_code}
+          bookingId={trackBusBooking.id}
+          onClose={() => setTrackBusBooking(null)}
+        />
+      )}
+
+      {transferTarget && (
+        <div
+          className="sl-modal-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !transferBusy) setTransferTarget(null);
+          }}
+        >
+          <div
+            className="sl-google-modal"
+            style={{ maxWidth: 440 }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="transfer-modal-title"
+          >
+            <div className="sl-google-modal-header">
+              <strong id="transfer-modal-title">Gift / Transfer E-Ticket</strong>
+              <button
+                type="button"
+                className="sl-modal-close"
+                disabled={transferBusy}
+                onClick={() => setTransferTarget(null)}
+              >
+                ×
+              </button>
+            </div>
+            <div className="sl-google-modal-body">
+              <p className="sl-hint" style={{ marginTop: 0 }}>
+                Transferring <strong>{transferTarget.event_name}</strong> ({transferTarget.seats}{' '}
+                seat(s)) runs an atomic PostgreSQL transaction and rotates your QR Ticket Code (
+                <span style={{ fontFamily: 'monospace' }}>
+                  {formatTicketCode(transferTarget.ticket_code, transferTarget.id)}
+                </span>
+                ) so
+                the old QR code is invalidated immediately.
+              </p>
+
+              {transferError && <div className="sl-alert sl-alert-error">{transferError}</div>}
+
+              <form onSubmit={handleTransferSubmit}>
+                <div className="sl-form-group">
+                  <label htmlFor="transfer-recipient-email">Registered Friend’s Email</label>
+                  <input
+                    id="transfer-recipient-email"
+                    type="email"
+                    required
+                    value={transferEmail}
+                    disabled={transferBusy}
+                    onChange={(e) => setTransferEmail(e.target.value)}
+                    placeholder="friend@example.com"
+                  />
+                </div>
+                <div className="sl-actions">
+                  <button
+                    type="submit"
+                    className="sl-btn sl-btn-primary"
+                    style={{ flex: 1 }}
+                    disabled={transferBusy}
+                  >
+                    {transferBusy ? 'Transferring...' : 'Confirm Atomic Transfer'}
+                  </button>
+                  <button
+                    type="button"
+                    className="sl-btn sl-btn-ghost"
+                    disabled={transferBusy}
+                    onClick={() => setTransferTarget(null)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
         </div>
       )}
     </div>

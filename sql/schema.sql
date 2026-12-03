@@ -85,3 +85,57 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CONSTRAINT uq_idempotency_user_key UNIQUE (user_id, idempotency_key)
 );
+
+-- 6. Idempotent EVENTRA Feature Columns (safe on existing databases)
+ALTER TABLE events
+  ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'General',
+  ADD COLUMN IF NOT EXISTS price_inr INTEGER NOT NULL DEFAULT 0 CHECK (price_inr >= 0),
+  ADD COLUMN IF NOT EXISTS city TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS boarding_points JSONB NOT NULL DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS dropping_points JSONB NOT NULL DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS live_stage TEXT;
+
+ALTER TABLE holds
+  ADD COLUMN IF NOT EXISTS seat_labels JSONB NOT NULL DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS boarding_point TEXT,
+  ADD COLUMN IF NOT EXISTS dropping_point TEXT;
+
+ALTER TABLE bookings
+  ADD COLUMN IF NOT EXISTS seat_labels JSONB NOT NULL DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS promo_code TEXT,
+  ADD COLUMN IF NOT EXISTS discount_inr INTEGER NOT NULL DEFAULT 0 CHECK (discount_inr >= 0),
+  ADD COLUMN IF NOT EXISTS total_paid_inr INTEGER NOT NULL DEFAULT 0 CHECK (total_paid_inr >= 0),
+  ADD COLUMN IF NOT EXISTS payment_method TEXT NOT NULL DEFAULT 'FREE',
+  ADD COLUMN IF NOT EXISTS ticket_code TEXT,
+  ADD COLUMN IF NOT EXISTS checked_in_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS addons_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS addons_inr INTEGER NOT NULL DEFAULT 0 CHECK (addons_inr >= 0),
+  ADD COLUMN IF NOT EXISTS boarding_point TEXT,
+  ADD COLUMN IF NOT EXISTS dropping_point TEXT,
+  ADD COLUMN IF NOT EXISTS transferred_from_email TEXT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_bookings_ticket_code
+  ON bookings (ticket_code)
+  WHERE ticket_code IS NOT NULL;
+
+-- 7. Priority Waitlist
+CREATE TABLE IF NOT EXISTS event_waitlist (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_id UUID NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  seats_requested INTEGER NOT NULL DEFAULT 1 CHECK (seats_requested >= 1),
+  status TEXT NOT NULL DEFAULT 'WAITING'
+    CHECK (status IN ('WAITING', 'NOTIFIED', 'FULFILLED')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_waitlist_event_user_waiting
+  ON event_waitlist (event_id, user_id)
+  WHERE status = 'WAITING';
+
+CREATE INDEX IF NOT EXISTS idx_waitlist_event_status
+  ON event_waitlist (event_id, status, created_at ASC);
+
+CREATE INDEX IF NOT EXISTS idx_waitlist_user
+  ON event_waitlist (user_id, created_at DESC);

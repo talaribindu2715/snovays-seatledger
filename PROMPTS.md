@@ -38,3 +38,12 @@ Use this log as you build, test, and refine SeatLedger to document where AI-gene
    - *Issue:* `@types/express@5` types `req.params.*` as `string | string[]`, causing `tsc` errors in `eventRoutes.ts` and `bookingRoutes.ts`.
    - *Fix:* Normalized path params with `String(req.params.*)` before passing to service functions.
 
+5. **Render Build TypeScript 6 & `NODE_ENV=production` Dependency Failures**
+   - *Issue:* Render builds failed with `TS5108: Option 'moduleResolution=node10' has been removed` plus missing `@types/*` (`TS7016`, `TS2591`, `TS7006`, `TS2339`) because `NODE_ENV=production` skipped `devDependencies` and `tsconfig.json` used `moduleResolution: "node"`.
+   - *Fix:* Updated `tsconfig.json` to `"module": "NodeNext"`, `"moduleResolution": "NodeNext"`, `"lib": ["ES2022"]`, `"types": ["node"]`, typed `sweeperTimer: NodeJS.Timeout` in `server/index.ts`, and moved `@types/*`, `typescript`, `tsx`, `vite`, and `@vitejs/plugin-react` into `dependencies` in `package.json`.
+
+6. **Duplicated JSX Blocks After Interrupted Client Edit**
+   - *Issue:* An interrupted write/restart left duplicated JSX blocks in `CreateEventForm.tsx`, `EventsView.tsx`, and `MyBookingsView.tsx` (`TS17008`/`TS17002`/`TS1381`).
+   - *Fix:* Replaced all three component files cleanly and verified `tsc --noEmit`, `npm run build`, and `npm test` all exit `0`.
+
+

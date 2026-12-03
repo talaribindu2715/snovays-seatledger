@@ -8,13 +8,22 @@ export function createPool(databaseUrl: string): Pool {
     databaseUrl.includes('127.0.0.1') ||
     databaseUrl.includes('sslmode=disable');
 
-  return new Pool({
+  const pool = new Pool({
     connectionString: databaseUrl,
     ssl: isLocal ? false : { rejectUnauthorized: false },
     max: 20,
-    idleTimeoutMillis: 30000,
+    idleTimeoutMillis: 20000,
     connectionTimeoutMillis: 10000,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10000,
   });
+
+  // Prevent idle TLS/network resets (e.g. Render Postgres ECONNRESET) from crashing Node
+  pool.on('error', (err) => {
+    console.error('PostgreSQL pool idle client error (evicting dead connection):', err.message);
+  });
+
+  return pool;
 }
 
 /**
@@ -26,6 +35,13 @@ export async function withTransaction<T>(
   fn: (client: PoolClient) => Promise<T>
 ): Promise<T> {
   const client = await pool.connect();
+  let socketError: Error | undefined;
+  const onClientError = (err: Error) => {
+    socketError = err;
+    console.error('PostgreSQL transaction client error:', err.message);
+  };
+  client.on('error', onClientError);
+
   try {
     await client.query('BEGIN');
     const result = await fn(client);
@@ -33,13 +49,16 @@ export async function withTransaction<T>(
     return result;
   } catch (err) {
     try {
-      await client.query('ROLLBACK');
+      if (!socketError) {
+        await client.query('ROLLBACK');
+      }
     } catch {
       // Ignore rollback errors if connection is already broken
     }
     throw err;
   } finally {
-    client.release();
+    client.off('error', onClientError);
+    client.release(socketError);
   }
 }
 

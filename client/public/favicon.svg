@@ -1,0 +1,20 @@
+<svg width="40" height="40" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="eventra-ticket-grad" x1="7" y1="9" x2="33" y2="31" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6C3BDF" />
+      <stop offset="100%" stop-color="#8B4DFF" />
+    </linearGradient>
+  </defs>
+  <rect width="40" height="40" rx="11" fill="#20243A" />
+  <path
+    d="M10.5 9H29.5C31.433 9 33 10.567 33 12.5V17.5C31.6193 17.5 30.5 18.6193 30.5 20C30.5 21.3807 31.6193 22.5 33 22.5V27.5C33 29.433 31.433 31 29.5 31H10.5C8.567 31 7 29.433 7 27.5V22.5C8.38071 22.5 9.5 21.3807 9.5 20C9.5 18.6193 8.38071 17.5 7 17.5V12.5C7 10.567 8.567 9 10.5 9Z"
+    fill="url(#eventra-ticket-grad)"
+  />
+  <rect x="12.5" y="13.5" width="3" height="13" rx="1.2" fill="#FFFFFF" />
+  <rect x="12.5" y="13.5" width="9.5" height="2.8" rx="1.2" fill="#FFFFFF" />
+  <rect x="12.5" y="18.6" width="7.8" height="2.8" rx="1.2" fill="#FFB547" />
+  <rect x="12.5" y="23.7" width="9.5" height="2.8" rx="1.2" fill="#FFFFFF" />
+  <line x1="25" y1="12" x2="25" y2="28" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.5" stroke-dasharray="2 2.4" stroke-linecap="round" />
+  <circle cx="28.4" cy="16" r="1.75" fill="#16C79A" />
+  <circle cx="28.4" cy="24" r="1.75" fill="#FF5B6E" />
+</svg>
