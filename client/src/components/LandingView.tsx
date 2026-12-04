@@ -4,13 +4,13 @@ import { EventItem } from '../types';
 import {
   ClockIcon,
   EventCategory,
-  EventCoverArtwork,
   MapPinIcon,
   QrCodeIcon,
   SearchIcon,
   TicketIcon,
   resolveEventCategory,
 } from './Icons';
+import { EventCoverMedia } from './EventCoverMedia';
 
 interface LandingViewProps {
   onNavigateAuth: (mode: 'login' | 'signup', bookEventId?: string) => void;
@@ -287,7 +287,7 @@ export function LandingView({ onNavigateAuth }: LandingViewProps) {
                   onClick={() => onNavigateAuth('login', ev.id)}
                 >
                   <div className="sl-dark-card-banner">
-                    <EventCoverArtwork category={category} />
+                    <EventCoverMedia event={ev} />
                     <div className="sl-dark-banner-overlay" />
                     <div className="sl-dark-banner-badges">
                       <span className="sl-dark-cat-tag">{category}</span>

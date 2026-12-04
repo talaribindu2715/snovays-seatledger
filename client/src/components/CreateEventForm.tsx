@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { ApiError, createEvent } from '../api';
 import { EventItem } from '../types';
 import { EVENT_CATEGORIES, EventraLogo, getLayoutBadgeLabel } from './Icons';
+import { COVER_IMAGE_PRESETS } from '../eventCovers';
+import { EventCoverMedia } from './EventCoverMedia';
 
 interface CreateEventFormProps {
   onCreated: (event: EventItem) => void;
@@ -25,6 +27,7 @@ export function CreateEventForm({ onCreated }: CreateEventFormProps) {
   const [description, setDescription] = useState('');
   const [eventDate, setEventDate] = useState(defaultEventDateValue);
   const [capacity, setCapacity] = useState('25');
+  const [imageUrl, setImageUrl] = useState('');
   const [boardingPointsText, setBoardingPointsText] = useState(
     'Gachibowli Hub — 10:00 PM, KPHB Metro — 10:30 PM, LB Nagar — 11:00 PM'
   );
@@ -64,6 +67,7 @@ export function CreateEventForm({ onCreated }: CreateEventFormProps) {
         description,
         event_date: new Date(eventDate).toISOString(),
         capacity: Number.parseInt(capacity, 10),
+        image_url: imageUrl.trim() || undefined,
         boarding_points: parsedBoarding,
         dropping_points: parsedDropping,
       });
@@ -74,6 +78,7 @@ export function CreateEventForm({ onCreated }: CreateEventFormProps) {
       setVenue('');
       setDescription('');
       setCapacity('25');
+      setImageUrl('');
       onCreated(res.event);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to create event');
@@ -236,6 +241,63 @@ export function CreateEventForm({ onCreated }: CreateEventFormProps) {
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Share highlights, entry instructions, or seating notes..."
               />
+            </div>
+
+            <div className="sl-form-group">
+              <div className="sl-row-between" style={{ marginBottom: 6 }}>
+                <label htmlFor="ev-image-url" style={{ marginBottom: 0 }}>
+                  Cover Image URL (Optional)
+                </label>
+                {imageUrl && (
+                  <button
+                    type="button"
+                    className="sl-btn sl-btn-ghost"
+                    style={{ padding: '2px 8px', fontSize: '0.72rem' }}
+                    onClick={() => setImageUrl('')}
+                  >
+                    Use Auto-Match Cover
+                  </button>
+                )}
+              </div>
+              <input
+                id="ev-image-url"
+                type="url"
+                value={imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                placeholder="Leave blank for smart category cover or paste https://..."
+              />
+              <div className="sl-cover-preset-grid" style={{ marginTop: 10 }}>
+                {COVER_IMAGE_PRESETS.map((preset) => {
+                  const active = imageUrl.trim() === preset.url;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className={`sl-cover-preset-btn ${active ? 'active' : ''}`}
+                      onClick={() => setImageUrl(preset.url)}
+                      title={`Use ${preset.label} cover`}
+                    >
+                      <img src={preset.url} alt={preset.label} loading="lazy" />
+                      <span>{preset.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="sl-cover-preview-card" style={{ marginTop: 10 }}>
+                <EventCoverMedia
+                  event={{
+                    name: name || `${category} Event Preview`,
+                    category,
+                    venue,
+                    description,
+                    image_url: imageUrl.trim() || undefined,
+                  }}
+                />
+                <div className="sl-cover-preview-label">
+                  <span className="sl-pill sl-pill-cat">{category}</span>
+                  <span>{imageUrl.trim() ? 'Custom Cover Preview' : 'Smart Auto-Matched Cover'}</span>
+                </div>
+              </div>
             </div>
 
             {category === 'Bus / Travel' && (

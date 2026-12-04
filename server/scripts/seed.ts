@@ -16,6 +16,8 @@ const SEED_EVENTS = [
     venue: 'Cineplex IMAX Screen 1',
     description:
       '70mm laser IMAX revival screening with Classic front rows, Prime middle rows, and plush VIP Recliners.',
+    image_url:
+      'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=1200&q=80',
     daysAhead: 3,
     capacity: 60,
   },
@@ -27,6 +29,8 @@ const SEED_EVENTS = [
     venue: 'Majestic Intercity Terminal Bay 4',
     description:
       'Overnight luxury AC 2+2 coach with Lower & Upper decks, window/aisle selection, and instant QR boarding.',
+    image_url:
+      'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&w=1200&q=80',
     daysAhead: 4,
     capacity: 36,
   },
@@ -38,6 +42,8 @@ const SEED_EVENTS = [
     venue: 'Skyline Open Amphitheatre',
     description:
       'Electrifying sunset-to-midnight synthwave & indie electronic showcase with VIP Pit, Gold Fan Zone, and General Arena.',
+    image_url:
+      'https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3?auto=format&fit=crop&w=1200&q=80',
     daysAhead: 6,
     capacity: 60,
   },
@@ -49,6 +55,8 @@ const SEED_EVENTS = [
     venue: 'T-Hub Innovation Studio B',
     description:
       'Hands-on engineering lab in 4-seat collaborative pods covering row-level locking, TTL seat holds, and idempotent APIs.',
+    image_url:
+      'https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=1200&q=80',
     daysAhead: 8,
     capacity: 40,
   },
@@ -60,6 +68,8 @@ const SEED_EVENTS = [
     venue: 'Main Auditorium & Innovation Quad',
     description:
       'Free student showcase featuring live coding battles, robotics demos, indie bands, and founder fireside chats.',
+    image_url:
+      'https://images.unsplash.com/photo-1523580494863-6f3031224c94?auto=format&fit=crop&w=1200&q=80',
     daysAhead: 11,
     capacity: 48,
   },
@@ -71,8 +81,23 @@ const SEED_EVENTS = [
     venue: 'Marina Championship Arena',
     description:
       'High-stakes floodlit evening clash with VIP Box, North Pavilion, and East Stand seating.',
+    image_url:
+      'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?auto=format&fit=crop&w=1200&q=80',
     daysAhead: 15,
     capacity: 50,
+  },
+  {
+    name: 'Monsoon Lantern & Indie Music Festival',
+    category: 'Festivals',
+    price_inr: 1299,
+    city: 'Goa',
+    venue: 'Vagator Sunset Meadows',
+    description:
+      'Floating lantern sky release paired with live indie bands, acoustic sets, and VIP Pit stage zones.',
+    image_url:
+      'https://images.unsplash.com/photo-1533174072545-7a4b6ad7a6c3?auto=format&fit=crop&w=1200&q=80',
+    daysAhead: 16,
+    capacity: 72,
   },
   {
     name: 'Neon Horizon Electronic Music Festival',
@@ -82,6 +107,8 @@ const SEED_EVENTS = [
     venue: 'Jio World Amphitheatre',
     description:
       'Multi-stage night festival with laser light tunnels, headline DJs, VIP Pit, and Gold Fan Zones.',
+    image_url:
+      'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1200&q=80',
     daysAhead: 18,
     capacity: 80,
   },
@@ -93,6 +120,8 @@ const SEED_EVENTS = [
     venue: 'Prism Open Air Lounge',
     description:
       'Intimate late-evening live concert under stage spotlights with front-row VIP and arena seating.',
+    image_url:
+      'https://images.unsplash.com/photo-1501281668745-f7f57925c3b4?auto=format&fit=crop&w=1200&q=80',
     daysAhead: 21,
     capacity: 64,
   },
@@ -126,6 +155,13 @@ async function main() {
     let insertedCount = 0;
     for (const ev of SEED_EVENTS) {
       if (existingNames.has(ev.name.toLowerCase())) {
+        await pool.query(
+          `UPDATE events
+           SET image_url = $1
+           WHERE LOWER(name) = LOWER($2)
+             AND (image_url IS NULL OR TRIM(image_url) = '')`,
+          [ev.image_url, ev.name]
+        );
         continue;
       }
       const eventDate = new Date(Date.now() + ev.daysAhead * 24 * 60 * 60 * 1000);
@@ -139,8 +175,8 @@ async function main() {
       });
 
       await pool.query(
-        `INSERT INTO events (organizer_id, name, description, venue, city, category, price_inr, event_date, capacity, boarding_points, dropping_points)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11::jsonb)`,
+        `INSERT INTO events (organizer_id, name, description, venue, city, category, price_inr, event_date, capacity, boarding_points, dropping_points, image_url)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11::jsonb, $12)`,
         [
           organizerId,
           ev.name,
@@ -153,6 +189,7 @@ async function main() {
           ev.capacity,
           JSON.stringify(points.boarding_points),
           JSON.stringify(points.dropping_points),
+          ev.image_url,
         ]
       );
       insertedCount++;

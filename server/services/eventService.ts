@@ -51,6 +51,7 @@ export interface CreateEventInput {
   capacity: number;
   boardingPoints?: string[];
   droppingPoints?: string[];
+  imageUrl?: string;
 }
 
 export interface EventSeatStatus extends SeatSlot {
@@ -101,6 +102,15 @@ export async function createEvent(
     throw new AppError(400, 'INVALID_EVENT_DATE', 'Valid event_date is required');
   }
 
+  let imageUrl: string | null = null;
+  if (typeof input.imageUrl === 'string' && input.imageUrl.trim()) {
+    const trimmedUrl = input.imageUrl.trim();
+    if (!/^(https?:\/\/|\/)/i.test(trimmedUrl)) {
+      throw new AppError(400, 'INVALID_IMAGE_URL', 'Cover image URL must start with http://, https://, or /');
+    }
+    imageUrl = trimmedUrl;
+  }
+
   const travelPoints = resolveEventTravelPoints(
     { category, name, venue, description },
     input.boardingPoints,
@@ -111,11 +121,11 @@ export async function createEvent(
     `WITH inserted AS (
        INSERT INTO events (
          organizer_id, name, description, venue, city, category, price_inr,
-         event_date, capacity, boarding_points, dropping_points
+         event_date, capacity, boarding_points, dropping_points, image_url
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11::jsonb)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11::jsonb, $12)
        RETURNING id, organizer_id, name, description, venue, city, category, price_inr,
-                 event_date, capacity, boarding_points, dropping_points, live_stage, created_at
+                 event_date, capacity, boarding_points, dropping_points, live_stage, image_url, created_at
      )
      SELECT i.*, u.name AS organizer_name
      FROM inserted i
@@ -132,6 +142,7 @@ export async function createEvent(
       capacity,
       JSON.stringify(travelPoints.boarding_points),
       JSON.stringify(travelPoints.dropping_points),
+      imageUrl,
     ]
   );
 
@@ -187,6 +198,7 @@ export async function listEvents(pool: Pool): Promise<EventWithAvailability[]> {
          e.boarding_points,
          e.dropping_points,
          e.live_stage,
+         e.image_url,
          e.created_at,
          COALESCE(h.active_holds, 0)::int AS active_holds,
          COALESCE(b.confirmed_bookings, 0)::int AS confirmed_bookings,
@@ -414,7 +426,7 @@ export async function updateEventLiveStage(
        SET live_stage = $1
        WHERE id = $2
        RETURNING id, organizer_id, name, description, venue, city, category, price_inr,
-                 event_date, capacity, boarding_points, dropping_points, live_stage, created_at`,
+                 event_date, capacity, boarding_points, dropping_points, live_stage, image_url, created_at`,
       [nextStage, input.eventId]
     );
 

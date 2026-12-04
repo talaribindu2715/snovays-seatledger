@@ -104,6 +104,7 @@ export function createEvent(input: {
   capacity: number;
   boarding_points?: string[];
   dropping_points?: string[];
+  image_url?: string;
 }) {
   return request<{ event: EventItem }>('/api/events', {
     method: 'POST',

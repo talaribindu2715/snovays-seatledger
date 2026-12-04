@@ -16,12 +16,12 @@ import {
   WaitlistEntryItem,
 } from '../types';
 import { CheckoutModal } from './CheckoutModal';
+import { EventCoverMedia } from './EventCoverMedia';
 import {
   CalendarIcon,
   ClockIcon,
   EVENT_CATEGORIES,
   EventCategory,
-  EventCoverArtwork,
   MapPinIcon,
   SearchIcon,
   ShieldCheckIcon,
@@ -557,7 +557,7 @@ export function EventsView({
             return (
               <article key={ev.id} className="sl-event-card">
                 <div className="sl-event-cover">
-                  <EventCoverArtwork category={category} />
+                  <EventCoverMedia event={ev} />
                   <div className="sl-event-cover-badges">
                     <span className="sl-pill sl-pill-cat">{category}</span>
                     <div className="sl-actions" style={{ gap: 6 }}>

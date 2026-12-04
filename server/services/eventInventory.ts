@@ -15,6 +15,7 @@ export interface EventRow {
   boarding_points?: string[];
   dropping_points?: string[];
   live_stage?: string | null;
+  image_url?: string | null;
   created_at: string;
 }
 
@@ -82,7 +83,7 @@ export async function lockEventAndExpireHolds(
 ): Promise<EventRow> {
   const eventRes = await client.query<EventRow>(
     `SELECT id, organizer_id, name, description, venue, city, category, price_inr,
-            event_date, capacity, boarding_points, dropping_points, live_stage, created_at
+            event_date, capacity, boarding_points, dropping_points, live_stage, image_url, created_at
      FROM events
      WHERE id = $1
      FOR UPDATE`,

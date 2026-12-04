@@ -399,7 +399,7 @@ h1, h2, h3, h4 {
 
 .sl-event-cover {
   position: relative;
-  height: 148px;
+  height: 175px;
   overflow: hidden;
   background: #1a1433;
 }
@@ -3138,7 +3138,7 @@ input:focus, textarea:focus, select:focus {
 
 .sl-dark-card-banner {
   position: relative;
-  aspect-ratio: 16 / 10;
+  height: 175px;
   overflow: hidden;
   background: #1a1433;
 }
@@ -3146,7 +3146,9 @@ input:focus, textarea:focus, select:focus {
 .sl-dark-banner-overlay {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(8, 6, 18, 0.1) 0%, rgba(17, 14, 32, 0.75) 100%);
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(8, 6, 18, 0.1) 0%, rgba(17, 14, 32, 0.78) 100%);
 }
 
 .sl-dark-banner-badges {
@@ -3154,6 +3156,7 @@ input:focus, textarea:focus, select:focus {
   top: 10px;
   left: 10px;
   right: 10px;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3475,6 +3478,149 @@ input:focus, textarea:focus, select:focus {
   }
   .sl-footer-inner {
     padding: 20px 14px;
+  }
+}
+
+/* Cover Photography, Vignettes & Host Event Cover Picker */
+.sl-cover-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sl-event-card:hover .sl-cover-img,
+.sl-dark-event-card:hover .sl-cover-img {
+  transform: scale(1.04);
+}
+
+.sl-cover-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(8, 6, 18, 0.22) 0%,
+    rgba(8, 6, 18, 0.08) 42%,
+    rgba(17, 14, 32, 0.88) 100%
+  );
+}
+
+.sl-event-cover-badges {
+  z-index: 2;
+}
+
+.sl-seatmap-hero-banner {
+  position: relative;
+  height: 150px;
+  border-radius: 14px;
+  overflow: hidden;
+  margin-bottom: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #140f26;
+}
+
+.sl-seatmap-hero-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(8, 6, 18, 0.12) 0%, rgba(17, 14, 32, 0.85) 100%);
+}
+
+.sl-seatmap-hero-meta {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 10px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sl-cover-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sl-cover-preset-btn {
+  position: relative;
+  height: 54px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #140f26;
+  padding: 0;
+  cursor: pointer;
+  transition: border-color 0.16s ease, transform 0.16s ease;
+}
+
+.sl-cover-preset-btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(168, 85, 247, 0.65);
+}
+
+.sl-cover-preset-btn.active {
+  border-color: #ec4899;
+  box-shadow: 0 0 0 2px rgba(236, 72, 153, 0.28);
+}
+
+.sl-cover-preset-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.72;
+  display: block;
+}
+
+.sl-cover-preset-btn span {
+  position: absolute;
+  inset: auto 4px 4px 4px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(8, 6, 18, 0.78);
+  color: #f8fafc;
+  font-size: 0.68rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sl-cover-preview-card {
+  position: relative;
+  height: 128px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #140f26;
+}
+
+.sl-cover-preview-label {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+
+@media (max-width: 640px) {
+  .sl-cover-preset-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

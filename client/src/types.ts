@@ -25,6 +25,7 @@ export interface EventItem {
   boarding_points?: string[];
   dropping_points?: string[];
   live_stage?: string | null;
+  image_url?: string | null;
   active_holds: number;
   confirmed_bookings: number;
   available_seats: number;

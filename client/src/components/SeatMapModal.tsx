@@ -3,6 +3,7 @@ import { ApiError, getEventSeats, placeHold } from '../api';
 import { EventItem, HoldItem, SeatLayoutMode, SeatSlotItem } from '../types';
 import { CalendarIcon, MapPinIcon, TicketIcon, formatInrPrice } from './Icons';
 import { BusRouteTracker } from './BusRouteTracker';
+import { EventCoverMedia } from './EventCoverMedia';
 import { EventLiveStatusPanel } from './LiveStatusTracker';
 
 interface SeatMapModalProps {
@@ -439,6 +440,18 @@ export function SeatMapModal({
             <>
               {event && (
                 <>
+                  <div className="sl-seatmap-hero-banner">
+                    <EventCoverMedia event={event} />
+                    <div className="sl-seatmap-hero-overlay" />
+                    <div className="sl-seatmap-hero-meta">
+                      <span className="sl-pill sl-pill-cat">{event.category || 'Event'}</span>
+                      {event.city && <span className="sl-pill sl-pill-city">{event.city}</span>}
+                      <span className="sl-pill sl-pill-price">
+                        {formatInrPrice(event.price_inr)}
+                      </span>
+                    </div>
+                  </div>
+
                   <div className="sl-row-between" style={{ marginBottom: 10 }}>
                     <div
                       className="sl-event-meta"

@@ -64,6 +64,12 @@ export function createEventRouter(pool: Pool, config: AppConfig): Router {
         capacity: Number(body.capacity),
         boardingPoints: Array.isArray(body.boarding_points) ? body.boarding_points : undefined,
         droppingPoints: Array.isArray(body.dropping_points) ? body.dropping_points : undefined,
+        imageUrl:
+          typeof body.image_url === 'string'
+            ? body.image_url
+            : typeof body.imageUrl === 'string'
+              ? body.imageUrl
+              : undefined,
       });
       res.status(201).json({ event });
     })
